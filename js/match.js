@@ -68,7 +68,15 @@ export function matchModel(csvModel, index) {
   const modelSegments = segmentsWithoutCursor(segments);
   const effortSet = new Set(EFFORT_SUFFIXES);
 
-  // 先去掉思考档位（保留 fast 价档），例如 gpt-5-high-fast → gpt-5-fast
+  // 先逐个剥末尾的思考档位并查表，避免把 GPT-5.1 Codex Max -high 里的 Max 型号一次剥掉
+  for (let end = modelSegments.length - 1; end >= 1 && effortSet.has(modelSegments[end]); end -= 1) {
+    const candidate = normalizeKey(modelSegments.slice(0, end).join(""));
+    if (candidate && index[candidate]) {
+      return { entry: index[candidate], matchedKey: candidate, strength: "fuzzy" };
+    }
+  }
+
+  // 再剥掉中间的思考档位（保留 fast 价档），例如 gpt-5-high-fast → gpt-5-fast
   const withoutEffort = modelSegments.filter((s) => !effortSet.has(s));
   if (withoutEffort.length !== modelSegments.length) {
     const candidate = normalizeKey(withoutEffort.join(""));

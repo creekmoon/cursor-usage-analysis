@@ -11,10 +11,10 @@ triggers: 核对价格, 更新价表, 更新计算公式, models-and-pricing, pr
 
 ## 拉取顺序
 
-1. 读 [总表 Markdown](https://cursor.com/docs/models-and-pricing.md)。它包含默认折叠的模型。页面上直接看到的 HTML 表只有展开前的几行。
-2. 读 [llms.txt](https://cursor.com/llms.txt) 里 `models-and-pricing` 下面的模型专页链接。
-3. 总表备注里出现 Fast、long context、higher rates、introductory、promotional，而总表没有单独一行时，打开对应专页的 **HTML**（`https://cursor.com/docs/models/<slug>`），抽出 `<table>` 的每一行。专页的 `.md` 和转成 Markdown 的抓取会丢掉价表，只留下 “rates below” 这种空话。
-4. 专页 slug 不在 llms.txt 里时，用备注中的模型 id 拼 URL，例如 `gpt-5.5` → `/docs/models/gpt-5-5`。页面不存在就停在总表，并在注释里写明缺的是哪一档。
+1. 读 [总表 Markdown](https://docs.grok.com/build/agents-window/models-and-pricing.md)（旧地址 `cursor.com/docs/models-and-pricing` 已 308 跳转到这里）。它包含默认折叠的模型。页面上直接看到的 HTML 表只有展开前的几行。
+2. 读 [llms.txt](https://docs.grok.com/llms.txt) 里 `models-and-pricing` 下面的模型专页链接。
+3. 总表备注里出现 Fast、long context、higher rates、introductory、promotional，而总表没有单独一行时，打开对应专页的 **HTML**（`https://docs.grok.com/build/agents-window/models/<slug>`），抽出 `<table>` 的每一行。专页的 `.md` 和转成 Markdown 的抓取会丢掉价表，只留下 “rates below” 这种空话。
+4. 专页 slug 不在 llms.txt 里时，用备注中的模型 id 拼 URL，例如 `gpt-6.3-astra` → `/build/agents-window/models/gpt-6-3-astra`。页面不存在就停在总表，并在注释里写明缺的是哪一档。
 
 HTML 里的价格常被拆成 `$<!-- -->12.5`。解析时去掉标签再读数字。
 
