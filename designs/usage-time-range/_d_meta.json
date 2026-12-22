@@ -1,0 +1,31 @@
+{
+  "type": "design",
+  "designSystems": [],
+  "primaryDesignSystem": null,
+  "assets": {
+    "用量页": {
+      "versions": [
+        {
+          "path": "Usage Layout.html",
+          "createdAt": "2026-11-20T07:59:46.106Z",
+          "status": "needs-review",
+          "subtitle": "时间选择与两版布局",
+          "viewport": {
+            "width": 1040
+          }
+        }
+      ]
+    },
+    "Usage Layout": {
+      "versions": [
+        {
+          "path": "Usage Layout.html",
+          "createdAt": "2026-11-20T08:14:31.022Z",
+          "status": "changes-requested"
+        }
+      ]
+    }
+  },
+  "createdAt": "2026-11-20T07:59:46.107Z",
+  "updatedAt": "2026-11-20T08:14:31.023Z"
+}

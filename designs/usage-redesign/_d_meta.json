@@ -1,0 +1,22 @@
+{
+  "type": "design",
+  "designSystems": [],
+  "primaryDesignSystem": null,
+  "assets": {
+    "彻底改版三方向": {
+      "versions": [
+        {
+          "path": "Redesign Concepts.html",
+          "createdAt": "2026-11-20T08:23:51.388Z",
+          "status": "needs-review",
+          "subtitle": "暗夜工作台 / 暖纸账单 / 极简一屏 Bento + 导入前选时间下载",
+          "viewport": {
+            "width": 1140
+          }
+        }
+      ]
+    }
+  },
+  "createdAt": "2026-11-20T08:23:51.389Z",
+  "updatedAt": "2026-11-20T08:23:51.389Z"
+}
