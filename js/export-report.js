@@ -40,6 +40,37 @@ function loadHtml2Canvas() {
   return html2canvasPromise;
 }
 
+/**
+ * 组装导出图片底部用于说明价卡版本的纯文本行
+ * 只读取本次计算附带的 summary.pricing，保证导出快照与实际计费版本一致
+ *
+ * @param {object} summary 含 pricing 元数据的汇总结果（由 currentSummary 产生）
+ * @returns {{pricingLine: string, sourceLine: string}} 价卡版本状态行与来源链接行
+ */
+export function buildPricingMetaLines(summary) {
+  const pricing = summary?.pricing;
+  if (!pricing || !pricing.cardRevision || !pricing.url) {
+    throw new Error(t("export.error.noPricing"));
+  }
+  const stateLabel = pricing.status === "latest" ? t("export.footer.pricingLatest") : t("export.footer.pricingStale");
+  const downloadedText = pricing.downloadedAt ? String(pricing.downloadedAt).replace("T", " ").slice(0, 16) : "—";
+  const pricingLine = [
+    t("export.footer.pricing", { revision: pricing.cardRevision }),
+    stateLabel,
+    t("export.footer.downloadedAt", { time: downloadedText })
+  ].join(" · ");
+  const sourceLine = summary.unpricedEvents > 0
+    ? `${pricing.url} · ${t("export.footer.unpricedNote", { n: summary.unpricedEvents })}`
+    : String(pricing.url || "");
+  return { pricingLine, sourceLine };
+}
+
+/**
+ * 构建导出图片的页脚 DOM，包含免责说明、价卡版本来源与项目链接
+ *
+ * @param {object} summary 已通过 pricing 校验的汇总结果
+ * @returns {HTMLElement} 页脚节点
+ */
 function buildFooter(summary) {
   const footer = document.createElement("footer");
   footer.className = "export-footer";
@@ -58,6 +89,15 @@ function buildFooter(summary) {
   if (rangeText) parts.push(rangeText);
   meta.textContent = parts.join(" · ");
 
+  const { pricingLine, sourceLine } = buildPricingMetaLines(summary);
+  const versionMeta = document.createElement("p");
+  versionMeta.className = "export-footer-meta";
+  versionMeta.textContent = pricingLine;
+
+  const sourceMeta = document.createElement("p");
+  sourceMeta.className = "export-footer-meta";
+  sourceMeta.textContent = sourceLine;
+
   const link = document.createElement("a");
   link.className = "export-footer-link";
   link.href = PROJECT_URL;
@@ -66,6 +106,8 @@ function buildFooter(summary) {
 
   footer.appendChild(title);
   footer.appendChild(meta);
+  footer.appendChild(versionMeta);
+  footer.appendChild(sourceMeta);
   footer.appendChild(link);
   return footer;
 }
@@ -144,9 +186,19 @@ async function renderToCanvas(html2canvas, target, scale) {
   });
 }
 
+/**
+ * 导出当前估算结果为图片报告
+ * 没有活动价卡版本信息时直接拒绝导出，避免生成无法追溯价格的账单截图
+ *
+ * @param {object} options 包含本次计算的 summary（必须带 pricing）
+ * @returns {Promise<void>} 导出完成
+ */
 export async function exportReportImage({ summary }) {
+  if (!summary || !summary.pricing) {
+    throw new Error(t("export.error.noPricing"));
+  }
   const resultsEl = document.getElementById("bento");
-  if (!resultsEl || !summary) {
+  if (!resultsEl) {
     throw new Error(t("export.error.failed"));
   }
 

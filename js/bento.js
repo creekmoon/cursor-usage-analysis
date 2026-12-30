@@ -56,15 +56,29 @@ function padDaily(summary, range) {
   return days;
 }
 
-function dayModel(day, name) {
-  return (day.models || []).find((model) => model.name === name) || null;
+/**
+ * 在单日模型列表中按 priceId 查找选中模型
+ * 同名不同价档不会被混淆
+ *
+ * @param {object} day 单日汇总对象
+ * @param {string} priceId 当前选中的价卡 priceId
+ * @returns {object|null} 命中的模型桶或 null
+ */
+function dayModel(day, priceId) {
+  return (day.models || []).find((model) => model.priceId === priceId) || null;
 }
 
+/**
+ * 生成主卡结论句，比较身份使用 priceId
+ *
+ * @param {object} summary 当前筛选汇总
+ * @returns {string} 本地化结论文案；无足够数据时返回空串
+ */
 function verdict(summary) {
   const cost = summary.favorites?.byCost;
   const tokens = summary.favorites?.byTokens;
-  if (summary.favorites?.costTokenMismatch && cost?.name && tokens?.name) {
-    const calls = summary.models.find((model) => model.name === cost.name)?.events || 0;
+  if (summary.favorites?.costTokenMismatch && cost?.priceId && tokens?.priceId) {
+    const calls = summary.models.find((model) => model.priceId === cost.priceId)?.events || 0;
     return t("bento.verdict.mismatch", {
       tokenName: tokens.name,
       tokenPct: formatPct(tokens.share),
@@ -73,7 +87,7 @@ function verdict(summary) {
       costPct: formatPct(cost.share)
     });
   }
-  if (cost?.name && summary.peakDay?.date) {
+  if (cost?.priceId && summary.peakDay?.date) {
     const pool = summary.dominantPoolKey === "api" ? t("bento.api") : t("bento.fp");
     return t("bento.verdict.lead", {
       pool,
@@ -84,6 +98,21 @@ function verdict(summary) {
     });
   }
   return "";
+}
+
+/**
+ * 仅允许 https 链接进入审计表外链，拒绝危险协议
+ *
+ * @param {string} value CSV 或快照中的 source_url
+ * @returns {string} 合法的 https URL；不合法时返回空串
+ */
+function safeHttpsUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
 }
 
 function poolEvents(summary, pool) {
@@ -104,6 +133,14 @@ function shortDay(iso) {
   return Number(iso.slice(5, 7)) + "/" + Number(iso.slice(8));
 }
 
+/**
+ * 绘制按日/累计趋势 SVG 图表并绑定悬停提示与日期点击
+ * 选中模型时按 priceId 读取当日桶，未选中时展示两池或总量走势
+ *
+ * @param {HTMLElement} host 图表容器 DOM
+ * @param {object} summary 当前汇总数据
+ * @param {object} state 图表模式、指标、选中 priceId 与回调状态
+ */
 function drawChart(host, summary, state) {
   const days = padDaily(summary, state.range);
   host.replaceChildren();
@@ -119,13 +156,13 @@ function drawChart(host, summary, state) {
   const innerH = height - padT - padB;
   const slot = innerW / days.length;
   const barW = Math.max(3, Math.min(18, slot * 0.62));
-  const name = state.selectedModel;
+  const selectedPriceId = state.selectedPriceId;
   const fpColor = "#14161A";
   const apiColor = "#DC4A25";
 
   function valueOf(day, pool) {
-    if (name) {
-      const model = dayModel(day, name);
+    if (selectedPriceId) {
+      const model = dayModel(day, selectedPriceId);
       if (!model) return 0;
       if (state.metric === "events") return model.events || 0;
       if (state.metric === "tokens") return modelTokens(model);
@@ -207,8 +244,8 @@ function drawChart(host, summary, state) {
           fill: "rgba(220, 74, 37, 0.08)"
         }));
       }
-      const segments = (name || state.metric !== "cost")
-        ? [[valueOf(day, "all"), name ? apiColor : fpColor]]
+      const segments = (selectedPriceId || state.metric !== "cost")
+        ? [[valueOf(day, "all"), selectedPriceId ? apiColor : fpColor]]
         : [[valueOf(day, "fp"), fpColor], [valueOf(day, "api"), apiColor]];
       let stacked = 0;
       segments.forEach(([value, color]) => {
@@ -270,6 +307,12 @@ function drawChart(host, summary, state) {
   });
 }
 
+/**
+ * 渲染 Bento 结果区的主卡、用量池、构成、趋势与右侧模型/审计/未匹配页签
+ *
+ * @param {object} summary currentSummary 产出的汇总对象（含 pricing 版本信息）
+ * @param {object} state 当前选中 priceId、日期、图表参数与 onSelectDate 回调
+ */
 export function renderBento(summary, state) {
   const hero = document.getElementById("heroBlock");
   const pools = document.getElementById("poolsBlock");
@@ -289,6 +332,7 @@ export function renderBento(summary, state) {
     </div>
     <p class="dx-total">${esc(formatUsd(summary.totalCost || 0))}</p>
     <p class="dx-verdict">${empty ? esc(t("bento.empty")) : esc(verdict(summary))}</p>
+    ${summary.unpricedEvents > 0 ? `<p class="dx-coverage-note">${esc(t("bento.unpricedCoverage", { n: summary.unpricedEvents, pct: formatPct(summary.unpricedShare || 0) }))}</p>` : ""}
     <div class="dx-hero-foot">
       <span>${esc(t("metric.dailyAvg"))} <b>${esc(formatUsd(summary.avgDailyCost || 0))}</b></span>
       <span>${esc(t("metric.eventAvg"))} <b>${esc(formatUsd(summary.avgCostPerEvent || 0))}</b></span>
@@ -334,21 +378,23 @@ export function renderBento(summary, state) {
 
   const day = state.selectedDate ? (summary.daily || []).find((item) => item.date === state.selectedDate) : null;
   const topOnDay = day?.models?.[0];
+  const selectedBucket = state.selectedPriceId ? summary.models.find((model) => model.priceId === state.selectedPriceId) : null;
+  const selectedName = selectedBucket ? selectedBucket.name : "";
   chartHead.innerHTML = `
     <div class="dx-chart-title">
-      <span class="dx-k">${esc(state.selectedModel ? state.selectedModel + " · " + t("bento.trend") : t("bento.trend"))}</span>
-      ${state.selectedModel ? `<button type="button" class="dx-chip" data-clear-model="1">${esc(t("bento.clear"))}</button>` : ""}
-      ${day && !state.selectedModel ? `<button type="button" class="dx-chip is-day" data-clear-day="1">${esc(t("bento.dayChip", { date: monthDay(day.date), cost: formatUsd(day.cost) }))}${topOnDay ? " · " + esc(topOnDay.name) : ""}</button>` : ""}
-      ${!state.selectedModel && !day && summary.peakDay?.date ? `<span class="dx-muted">${esc(t("bento.peak", { date: monthDay(summary.peakDay.date), cost: formatUsd(summary.peakDay.cost) }))}</span>` : ""}
+      <span class="dx-k">${esc(selectedName ? selectedName + " · " + t("bento.trend") : t("bento.trend"))}</span>
+      ${selectedName ? `<button type="button" class="dx-chip" data-clear-model="1">${esc(t("bento.clear"))}</button>` : ""}
+      ${day && !selectedName ? `<button type="button" class="dx-chip is-day" data-clear-day="1">${esc(t("bento.dayChip", { date: monthDay(day.date), cost: formatUsd(day.cost) }))}${topOnDay ? " · " + esc(topOnDay.name) : ""}</button>` : ""}
+      ${!selectedName && !day && summary.peakDay?.date ? `<span class="dx-muted">${esc(t("bento.peak", { date: monthDay(summary.peakDay.date), cost: formatUsd(summary.peakDay.cost) }))}</span>` : ""}
     </div>
   `;
-  drawChart(chartHost, empty ? { ...summary, daily: [] } : summary, state);
+  drawChart(chartHost, empty ? { ...summary, daily: [] } : summary, { ...state, selectedPriceId: selectedBucket ? state.selectedPriceId : null });
   const legend = document.getElementById("chartLegend");
-  if (legend) legend.hidden = Boolean(state.selectedModel) || state.metric !== "cost" || state.chartMode !== "daily";
+  if (legend) legend.hidden = Boolean(selectedName) || state.metric !== "cost" || state.chartMode !== "daily";
 
   const maxShare = Math.max(0.01, ...(summary.models || []).map((model) => model.costShare || 0));
   const tabs = ["models", "audit", "unmatched"].map((id) => {
-    const label = t("bento.tab." + id) + (id === "unmatched" ? ` (${summary.unmatchedEvents || 0})` : "");
+    const label = t("bento.tab." + id) + (id === "unmatched" && summary.unmatchedEvents > 0 ? ` (${summary.unmatchedEvents})` : "");
     return `<button type="button" class="${state.tab === id ? "is-on" : ""}" data-tab="${id}">${esc(label)}</button>`;
   }).join("");
 
@@ -356,14 +402,14 @@ export function renderBento(summary, state) {
   if (state.tab === "models") {
     body = `<div class="dx-models">${(summary.models || []).map((model) => {
       const width = Math.max(3, ((model.costShare || 0) / maxShare) * 100);
-      const active = state.selectedModel === model.name ? " is-on" : "";
-      return `<button type="button" class="dx-model${active}" data-model="${esc(model.name)}">
+      const active = state.selectedPriceId === model.priceId ? " is-on" : "";
+      return `<button type="button" class="dx-model${active}" data-model="${esc(model.priceId)}">
         <span class="dx-model-top"><span><i class="dx-dot ${model.pool === "api" ? "is-api" : "is-fp"}"></i>${esc(model.name)}</span><b>${esc(formatUsd(model.cost))}<em>${esc(formatPct(model.costShare))}</em></b></span>
         <span class="dx-model-bot"><span class="dx-track"><span class="${model.pool === "api" ? "is-api" : "is-fp"}" style="width:${width}%"></span></span><span>${esc(formatInt(model.events))} ${esc(getLocale() === "zh" ? "次" : "calls")} · ${esc(formatTokens(modelTokens(model)))}</span></span>
       </button>`;
     }).join("")}</div>`;
   } else if (state.tab === "audit") {
-    body = `<p class="dx-note">${esc(t("bento.auditNote"))}</p><div class="dx-table-wrap"><table class="dx-table"><thead><tr><th>${esc(t("bento.tab.models"))}</th><th>${esc(tokenLabel("cacheRead"))}</th><th>${esc(tokenLabel("output"))}</th><th>${esc(t("bento.metric.cost"))}</th></tr></thead><tbody>
+    body = `<p class="dx-note">${esc(t("bento.auditNote"))}</p><div class="dx-table-wrap"><table class="dx-table"><thead><tr><th>${esc(t("bento.tab.models"))}</th><th>${esc(tokenLabel("cacheRead"))}</th><th>${esc(tokenLabel("output"))}</th><th>${esc(t("bento.metric.cost"))}</th><th>${esc(t("bento.th.source"))}</th></tr></thead><tbody>
       ${(summary.models || []).map((model) => {
         const parts = calcCostParts({
           input: model.input,
@@ -371,11 +417,20 @@ export function renderBento(summary, state) {
           cacheRead: model.cacheRead,
           output: model.output
         }, model.price);
-        return `<tr><td>${esc(model.name)}</td><td>${esc(formatUsd(parts.cacheRead))}</td><td>${esc(formatUsd(parts.output))}</td><td><b>${esc(formatUsd(model.cost))}</b></td></tr>`;
+        const href = safeHttpsUrl(model.sourceUrl);
+        const linkHtml = href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(t("bento.sourceLinkText"))}</a>` : "";
+        return `<tr><td>${esc(model.name)}</td><td>${esc(formatUsd(parts.cacheRead))}</td><td>${esc(formatUsd(parts.output))}</td><td><b>${esc(formatUsd(model.cost))}</b></td><td class="dx-source-cell">${esc(model.checkedAt || "—")}${linkHtml}</td></tr>`;
       }).join("")}
     </tbody></table></div>`;
   } else {
-    body = `<p class="dx-note">${esc(t("bento.unmatchedNote"))}</p>${(summary.unmatched || []).map((row) => `<div class="dx-unmatched"><b>${esc(row.name || t("token.emptyModel"))}</b><span>${esc(formatInt(row.events))} ${esc(getLocale() === "zh" ? "次" : "calls")} · ${esc(formatTokens(modelTokens(row)))} · $0.00</span></div>`).join("")}<p class="dx-note">${esc(t("policy.body"))}</p>`;
+    /* 2026-12-29 未匹配与未定价独立分区：未匹配保留 $0，未定价只标 — / 未定价不显示 $0，避免空未匹配区误导 */
+    const unmatchedHtml = (summary.unmatched || []).length
+      ? `<p class="dx-note">${esc(t("bento.unmatchedNote"))}</p>${(summary.unmatched || []).map((row) => `<div class="dx-unmatched"><b>${esc(row.name || t("token.emptyModel"))}</b><span>${esc(formatInt(row.events))} ${esc(getLocale() === "zh" ? "次" : "calls")} · ${esc(formatTokens(modelTokens(row)))} · $0.00</span></div>`).join("")}`
+      : "";
+    const unpricedHtml = summary.unpriced && summary.unpriced.length
+      ? `<p class="dx-note">${esc(t("bento.unpricedSectionNote"))}</p>${summary.unpriced.map((row) => `<div class="dx-unmatched"><b>${esc(row.name)}</b><span>${esc(formatInt(row.events))} ${esc(getLocale() === "zh" ? "次" : "calls")} · ${esc(formatTokens(modelTokens(row)))} · — / ${esc(t("price.unpriced"))}</span></div>`).join("")}`
+      : "";
+    body = `${unmatchedHtml}${unpricedHtml}<p class="dx-note">${esc(t("policy.body"))}</p>`;
   }
 
   side.innerHTML = `<div class="dx-tabs" data-export-hide="1">${tabs}</div>${body}`;

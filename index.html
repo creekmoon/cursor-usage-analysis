@@ -32,6 +32,11 @@
     </header>
 
     <p class="dx-error" id="errorBar" role="alert" hidden></p>
+    <div class="dx-price-status" id="priceStatusBar" data-state="loading">
+      <span id="priceStatus" role="status" aria-live="polite"></span>
+      <a id="priceSourceLink" href="https://github.com/creekmoon/llm-rate-card" target="_blank" rel="noopener noreferrer" hidden></a>
+      <button type="button" class="dx-price-retry" id="priceRetry" data-i18n="price.retry" hidden>重试</button>
+    </div>
 
     <section class="dx-entry" id="entry">
       <div class="dx-entry-banner">
@@ -67,6 +72,15 @@
           </button>
           <input id="fileInput" type="file" accept=".csv,text/csv" hidden />
         </article>
+      </div>
+    </section>
+
+    <section class="dx-entry" id="pricePending" hidden>
+      <div class="dx-tile">
+        <p class="dx-k" data-i18n="price.pendingTitle">文件已读取，正在等待价卡</p>
+        <h2 data-i18n="price.pendingHint">价卡尚未就绪，暂不计算费用；可直接核对下方 Token 数。</h2>
+        <p class="dx-pending-tokens" id="pendingTokenSummary"></p>
+        <p class="dx-error" id="pendingPriceError" role="alert" hidden></p>
       </div>
     </section>
 

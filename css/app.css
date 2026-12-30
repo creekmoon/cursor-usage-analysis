@@ -88,6 +88,39 @@ button:focus-visible, a:focus-visible {
   font-size: 13px;
 }
 
+.dx-price-status {
+  max-width: 1180px;
+  margin: 10px auto 0;
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: #6B7280;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.dx-price-status[data-state="checking"],
+.dx-price-status[data-state="loading"] { color: #5C6370; }
+.dx-price-status[data-state="stale"],
+.dx-price-status[data-state="unavailable"] { color: #B93818; }
+.dx-price-status a { color: #DC4A25; text-decoration: none; font-weight: 550; }
+.dx-price-status a:hover { text-decoration: underline; }
+.dx-price-retry {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #D8DCE3;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #14161A;
+  font-size: 12px;
+  font-weight: 550;
+}
+.dx-pending-tokens { margin: 12px 0 0; color: #14161A; font-size: 14px; line-height: 1.7; }
+.dx-coverage-note { margin: 8px 0 0; color: #B93818; font-size: 12px; line-height: 1.5; }
+.dx-source-cell a { color: #DC4A25; text-decoration: none; display: block; margin-top: 2px; }
+.dx-table td.dx-source-cell { text-align: left; }
+
 .dx-entry { max-width: 1180px; margin: 0 auto; padding: 28px 22px 40px; }
 .dx-entry-banner { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; margin-bottom: 16px; }
 .dx-entry-banner h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
@@ -282,4 +315,6 @@ button:focus-visible, a:focus-visible {
 @media (max-width: 980px) {
   .dx-bar, .dx-entry-banner, .dx-top, .dx-bottom, .dx-entry-grid { display: flex; flex-direction: column; }
   .dx-time { order: 3; }
+  .dx-price-status { margin-top: 8px; }
+  .dx-price-status span { width: 100%; }
 }
